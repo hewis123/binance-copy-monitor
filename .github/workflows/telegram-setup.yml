@@ -1,0 +1,35 @@
+name: Verify Telegram recipient privately
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_username:
+        description: "接收消息的 Telegram 用户名（不带 @）"
+        required: true
+        type: string
+      result_public_key_b64:
+        description: "配置助手的一次性 RSA 公钥（Base64 DER）"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  telegram-setup:
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Resolve only the authorized private recipient
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          EXPECTED_USERNAME: ${{ inputs.expected_username }}
+          RESULT_PUBLIC_KEY_B64: ${{ inputs.result_public_key_b64 }}
+          PYTHONPATH: src
+        run: python -m yingcapital_monitor.telegram_setup
