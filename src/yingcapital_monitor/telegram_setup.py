@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -38,9 +39,11 @@ def telegram_call(token: str, method: str):
     return result.get("result")
 
 
-def resolve_private_chat(updates, expected_username: str) -> int:
+def resolve_private_chat(updates, expected_username: str = "", *, binding_code_sha256: str = "") -> int:
     expected = expected_username.removeprefix("@").casefold()
-    if not re.fullmatch(r"[a-z0-9_]{5,32}", expected):
+    if binding_code_sha256 and not re.fullmatch(r"[a-f0-9]{64}", binding_code_sha256):
+        raise SetupError("绑定码摘要无效")
+    if not binding_code_sha256 and not re.fullmatch(r"[a-z0-9_]{5,32}", expected):
         raise SetupError("接收用户名无效")
     if not isinstance(updates, list):
         raise SetupError("Telegram 会话响应无效")
@@ -55,17 +58,24 @@ def resolve_private_chat(updates, expected_username: str) -> int:
         if not isinstance(sender, dict) or not isinstance(chat, dict):
             continue
         chat_id = chat.get("id")
+        message_text = str(message.get("text", "")).strip()
+        binding_payload = message_text.removeprefix("/start ")
+        recipient_matches = (
+            hashlib.sha256(binding_payload.encode()).hexdigest() == binding_code_sha256
+            if binding_code_sha256
+            else str(sender.get("username", "")).casefold() == expected
+        )
         if (
             chat.get("type") == "private"
             and sender.get("is_bot") is not True
-            and str(sender.get("username", "")).casefold() == expected
+            and recipient_matches
             and type(chat_id) is int
             and 0 < chat_id < 2**63
             and sender.get("id") == chat_id
         ):
             candidates.add(chat_id)
     if len(candidates) != 1:
-        raise SetupError("未找到唯一的指定用户私聊；请向机器人发送 /start 后重试")
+        raise SetupError("未找到唯一绑定会话；请向机器人发送开始消息后重试")
     return candidates.pop()
 
 
@@ -93,6 +103,7 @@ def main() -> int:
     try:
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         expected = os.environ.get("EXPECTED_USERNAME", "").strip()
+        binding_hash = os.environ.get("BINDING_CODE_SHA256", "").strip()
         public_key = os.environ.get("RESULT_PUBLIC_KEY_B64", "").strip()
         if not token or not public_key:
             raise SetupError("缺少机器人密钥或一次性公钥")
@@ -104,7 +115,7 @@ def main() -> int:
             raise SetupError("机器人用户名无效")
         print(f"机器人验证成功：@{bot_username}")
         # 不设置 offset 或 allowed_updates，不确认消费消息，不更改 Webhook。
-        chat_id = resolve_private_chat(telegram_call(token, "getUpdates"), expected)
+        chat_id = resolve_private_chat(telegram_call(token, "getUpdates"), expected, binding_code_sha256=binding_hash)
         result = seal_result({"chat_id": chat_id, "username": expected.removeprefix("@"), "bot_username": bot_username}, public_key)
         print(f"TELEGRAM_SETUP_ENCRYPTED={result}")
         print("指定私聊已匹配；聊天编号仅以一次性公钥加密输出")

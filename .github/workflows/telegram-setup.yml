@@ -4,8 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       expected_username:
-        description: "接收消息的 Telegram 用户名（不带 @）"
-        required: true
+        description: "可选：接收消息的 Telegram 用户名（不带 @）"
+        required: false
+        type: string
+      binding_code_sha256:
+        description: "一次性绑定码 SHA256（公有摘要，无需用户名）"
+        required: false
         type: string
       result_public_key_b64:
         description: "配置助手的一次性 RSA 公钥（Base64 DER）"
@@ -30,6 +34,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           EXPECTED_USERNAME: ${{ inputs.expected_username }}
+          BINDING_CODE_SHA256: ${{ inputs.binding_code_sha256 }}
           RESULT_PUBLIC_KEY_B64: ${{ inputs.result_public_key_b64 }}
           PYTHONPATH: src
         run: python -m yingcapital_monitor.telegram_setup
