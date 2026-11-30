@@ -1,6 +1,6 @@
 # 熬鹰资本跟单监控
 
-监控指定带单员的公开成交记录；实时运行状态以 GitHub Actions 和 Cloudflare 日志为准。
+GitHub 程序、Cloudflare Worker 和每两分钟触发计划已部署；Telegram 两项密钥待填写，通知尚未验收。
 
 - 对象：熬鹰资本，项目 ID `5075281354358777856`。
 - 方案：Cloudflare 每两分钟触发 GitHub Actions，发现公开新成交后发送 Telegram。
@@ -46,7 +46,8 @@ Cloudflare 配置在 `cloudflare/wrangler.toml`，也可在控制台粘贴 `clou
 - Python：32 项测试通过；本机 Python 3.9.6，工作流配置 Python 3.12，云端环境待验收。
 - Worker：4 项测试通过，包括当前 GitHub API 的 200 与旧版 204 成功响应。
 - 状态恢复：首次部署、恢复成功、查询故障、下载故障四种模拟通过。
-- 尚未实测当前币安接口、Telegram 送达和云端定时运行。本机联网受限，不能代替云端验收。
+- 2026-11-30 云端 Python 3.12 已实测币安接口成功，读取到 36 条公开成交。Telegram 送达尚未验收；两分钟计划已保存。
+- 触发授权于 2027-02-28 到期，届时需更新 Cloudflare 的 GITHUB_TOKEN Secret。
 - 测试与状态恢复验证均使用模拟数据，没有发送真实交易消息。
 
 本地测试：
