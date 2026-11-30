@@ -1,73 +1,60 @@
-# 熬鹰资本跟单监控
+# 熬鹰资本公开成交监控
 
-GitHub 程序、Cloudflare Worker 和每两分钟触发计划已部署；Telegram 两项密钥待填写，通知尚未验收。
+已部署并完成通知与连续自动运行验收。监控对象为熬鹰资本，项目 ID `5075281354358777856`。
 
-- 对象：熬鹰资本，项目 ID `5075281354358777856`。
-- 方案：Cloudflare 每两分钟触发 GitHub Actions，发现公开新成交后发送 Telegram。
-- 时区：Asia/Shanghai（北京时间）。
-- 首次有效读取只建立基准；历史交易不作为新消息发送。
-- 失败通知保留待发记录；接口读取失败不产生交易消息。
-- 不需要币安账户密钥；程序只读取公开记录。
+- Cloudflare 每两分钟触发 GitHub Actions。
+- 新增公开成交发送到已配置的 Telegram 私聊。
+- 通知使用北京时间（Asia/Shanghai）。
+- 首次运行建立历史基准，后续提醒新增成交；每个事件保存去重状态与待发送状态。
+- 程序只读公开记录，不需要币安账户密钥。
 
-## 部署配置
+## 运行与验收
 
-部署仓库：`hewis123/binance-copy-monitor`。按原方案使用公开仓库；若改用私有仓库，需要先核对 Actions 额度。
+[监控任务](https://github.com/hewis123/binance-copy-monitor/actions/workflows/monitor.yml)
 
-GitHub Actions 仓库 Secrets：
+[Telegram 通知机器人](https://t.me/yyyounghh_xbell_alerts_bot)
 
-| 名称 | 内容 |
+2026-11-30 北京时间验收结果：
+
+| 项目 | 结果 |
 | --- | --- |
-| TELEGRAM_BOT_TOKEN | Telegram 机器人密钥 |
-| TELEGRAM_CHAT_ID | 接收通知的聊天编号 |
+| 币安公开成交读取 | 成功，36 条记录 |
+| Telegram 通知测试 | 16:57:25，API 已确认发送明确标注的测试消息 |
+| 定时运行 | 16:54、16:56、16:58 三轮均成功 |
+| 去重状态 | monitor-state 分支保存成功，已初始化 36 条记录 |
+| 下一轮恢复与去重 | 成功恢复原状态，无新增成交时保持安静 |
+| 自动化测试 | Python 38 项、Worker 4 项通过 |
 
-Cloudflare 配置在 `cloudflare/wrangler.toml`，也可在控制台粘贴 `cloudflare/worker.mjs`：
+[通知测试记录](https://github.com/hewis123/binance-copy-monitor/actions/runs/46385168250)
 
-| 名称 | 内容 |
-| --- | --- |
-| GITHUB_REPO | hewis123/binance-copy-monitor |
-| GITHUB_REF | main |
-| GITHUB_TOKEN | 限定此仓库、仅含 Actions 写权限的密钥，使用 Secret 类型 |
-| Cron | */2 * * * * |
+[最近验收轮次](https://github.com/hewis123/binance-copy-monitor/actions/runs/46386213205)
 
-只有 Telegram 用户名不能确认私聊目标。需机器人密钥和其可联系的聊天编号，收件人先在机器人会话发送 /start。
+通知与定时运行均已验收；交易员下一笔真实新增成交的提醒，需等待实际成交出现后核对。
 
-## 上线验收
+## 配置
 
-1. 创建目标仓库并上传当前程序，配置两项 Telegram Secrets。
-2. 手动运行工作流，勾选测试消息，确认 Telegram 收到明确标注的“监控通知测试”。
-3. 再运行一次普通监控，确认币安读取成功并生成 monitor-state 分支。
-4. 部署 Cloudflare Worker 并设置定时触发，确认连续两轮自动运行成功。
-5. 后续真实新增成交出现后，核对消息与币安记录。未出现新成交前，不声称已实测真实交易推送。
+GitHub Actions Repository Secrets：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`。实际值只保存在密钥配置中。
 
-两分钟是检查间隔；币安更新、云端排队和通知发送都会增加延迟，不能保证即时送达。Cron 初次配置可能需要一段时间生效。
+Cloudflare Worker：`fers-binance-copy-trigger`。变量 `GITHUB_REPO=hewis123/binance-copy-monitor`、`GITHUB_REF=main`；`GITHUB_TOKEN` 使用加密 Secret。
 
-## 已完成的本地验证
+Cron：`*/2 * * * *`。
 
-- Python：32 项测试通过；本机 Python 3.9.6，工作流配置 Python 3.12，云端环境待验收。
-- Worker：4 项测试通过，包括当前 GitHub API 的 200 与旧版 204 成功响应。
-- 状态恢复：首次部署、恢复成功、查询故障、下载故障四种模拟通过。
-- 2026-11-30 云端 Python 3.12 已实测币安接口成功，读取到 36 条公开成交。Telegram 送达尚未验收；两分钟计划已保存。
-- 触发授权于 2027-02-28 到期，届时需更新 Cloudflare 的 GITHUB_TOKEN Secret。
-- 测试与状态恢复验证均使用模拟数据，没有发送真实交易消息。
+触发密钥仅授予本仓库 Actions 读写与必需的 Metadata 只读权限，2027-02-28 到期。到期前需更换 Cloudflare 的 `GITHUB_TOKEN`，否则定时触发会停止。
 
-本地测试：
+修改监控对象或暂停：编辑 `traders.json`；将 `enabled` 改为 `false` 可暂停该交易员。日常任务使用 `Monitor public operation records`；辅助绑定任务保留为手动工具。
+
+## 运行边界
+
+两分钟是检查间隔，币安更新、云端排队和 Telegram 发送会增加延迟，不能保证即时送达。接口失败时保留状态，通知临时失败时保留待发事件。发送成功到远端状态提交之间的极端故障仍可能导致重复；停机超过历史窗口或短期成交超过接口单页容量也可能漏报。
+
+单向持仓记录未公开开平仓信息时，提醒注明开平待确认。
+
+## 本地检查
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests
 node --test cloudflare/worker.test.mjs
-```
-
-只验证真实接口且不发送通知：
-
-```sh
 PYTHONPATH=src python3 -m yingcapital_monitor --check-api
 ```
 
-## 来源与修改
-
-来源：RRWWZZ/yingcapital-position-monitor
-固定版本：21cf396aa95cc4965114f9725c107c859843aac8
-修改：仅保留指定交易员、北京时间、独立测试通知、恢复故障时停止、补齐 Cloudflare 触发器。
-
-去重状态保存于 monitor-state 分支。通知成功与状态提交之间出现崩溃等极端故障，仍可能重发；停机超过公开历史窗口或短期成交超过接口单页容量，也可能漏报。
-
+来源：RRWWZZ/yingcapital-position-monitor，初始固定版本 `21cf396aa95cc4965114f9725c107c859843aac8`。本部署限定指定交易员，使用北京时间，并补齐独立测试通知、状态恢复保护和 Cloudflare 触发器。
