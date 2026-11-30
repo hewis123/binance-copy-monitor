@@ -3,6 +3,11 @@ name: Monitor public operation records
 on:
   workflow_dispatch:
     inputs:
+      check_api:
+        description: "只验证币安公开接口，不发送通知"
+        required: false
+        default: false
+        type: boolean
       test_notification:
         description: "发送一条 Telegram 测试通知"
         required: false
@@ -32,9 +37,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify public Binance API
+        if: ${{ inputs.check_api }}
+        env:
+          TRADERS_CONFIG_PATH: "traders.json"
+          MONITOR_TIMEZONE: "Asia/Shanghai"
+          PYTHONPATH: "src"
+        run: python -m yingcapital_monitor --check-api
+
       - name: Restore monitor state
         id: restore_state
-        if: ${{ !inputs.test_notification }}
+        if: ${{ !inputs.test_notification && !inputs.check_api }}
         shell: bash
         run: |
           set -euo pipefail
@@ -62,7 +75,7 @@ jobs:
 
       - name: Monitor latest operation records
         id: monitor
-        if: ${{ !inputs.test_notification }}
+        if: ${{ !inputs.test_notification && !inputs.check_api }}
         continue-on-error: true
         env:
           TRADERS_CONFIG_PATH: "traders.json"
@@ -86,7 +99,7 @@ jobs:
         run: python -m yingcapital_monitor --test-notification
 
       - name: Persist monitor state
-        if: ${{ always() && !inputs.test_notification && steps.restore_state.outcome == 'success' && hashFiles('.runtime/*.json') != '' }}
+        if: ${{ always() && !inputs.test_notification && !inputs.check_api && steps.restore_state.outcome == 'success' && hashFiles('.runtime/*.json') != '' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
