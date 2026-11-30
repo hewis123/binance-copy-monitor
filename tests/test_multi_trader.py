@@ -12,7 +12,7 @@ from yingcapital_monitor.notify import _format_order_time, render_event
 
 
 class MultiTraderConfigurationTests(unittest.TestCase):
-    def test_eight_default_traders_have_unique_state_files(self) -> None:
+    def test_configured_traders_have_unique_state_files(self) -> None:
         config_path = Path(__file__).resolve().parents[1] / "traders.json"
         traders = json.loads(config_path.read_text(encoding="utf-8"))
         with patch.dict(
@@ -30,8 +30,8 @@ class MultiTraderConfigurationTests(unittest.TestCase):
                 if item["enabled"]
             ],
         )
-        self.assertEqual(len(settings_list), 8)
-        self.assertEqual(len({item.state_path for item in settings_list}), 8)
+        self.assertGreater(len(settings_list), 0)
+        self.assertEqual(len({item.state_path for item in settings_list}), len(settings_list))
 
     def test_telegram_message_contains_required_trade_fields(self) -> None:
         settings = Settings(
@@ -146,3 +146,4 @@ class MultiTraderConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

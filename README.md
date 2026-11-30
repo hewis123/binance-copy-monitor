@@ -1,111 +1,72 @@
-# 币安八交易员公开操作记录监控
+# 熬鹰资本跟单监控
 
-本项目每 2 分钟在同一个 GitHub Actions 工作流中读取已启用交易员的网页“最新操作记录”。交易员名单只保存在 [`traders.json`](traders.json)：
+监控指定带单员的公开成交记录；实时运行状态以 GitHub Actions 和 Cloudflare 日志为准。
 
-| 交易员 | 项目 ID |
-|---|---|
-| 熬鹰资本 | 5075281354358777856 |
-| 请填写昵称 | 5296057151807357697 |
-| 万箭穿心BTC | 5247756265911980544 |
-| Sky株式会社 | 4532994172262753536 |
-| 发烧好了呢 | 5271501457743196416 |
-| 勤劳的小蜜蜂_ | 5307033607493882624 |
-| Luke2019 | 5293752834070546944 |
-| 先及格 | 5279472349303626752 |
+- 对象：熬鹰资本，项目 ID `5075281354358777856`。
+- 方案：Cloudflare 每两分钟触发 GitHub Actions，发现公开新成交后发送 Telegram。
+- 时区：Asia/Shanghai（北京时间）。
+- 首次有效读取只建立基准；历史交易不作为新消息发送。
+- 失败通知保留待发记录；接口读取失败不产生交易消息。
+- 不需要币安账户密钥；程序只读取公开记录。
 
-## 以后只需修改 traders.json
+## 部署配置
 
-在 GitHub 仓库打开 `traders.json`，点击铅笔图标编辑并提交即可。Cloudflare 下一次触发同一个工作流时会自动读取新名单，不需要修改 Python、GitHub Actions、Worker 或 Secrets。
+部署仓库：`hewis123/binance-copy-monitor`。按原方案使用公开仓库；若改用私有仓库，需要先核对 Actions 额度。
 
-每项只有三个公开字段：
+GitHub Actions 仓库 Secrets：
 
-```json
-{
-  "nickname": "显示昵称",
-  "portfolio_id": "币安项目 ID",
-  "enabled": true
-}
+| 名称 | 内容 |
+| --- | --- |
+| TELEGRAM_BOT_TOKEN | Telegram 机器人密钥 |
+| TELEGRAM_CHAT_ID | 接收通知的聊天编号 |
+
+Cloudflare 配置在 `cloudflare/wrangler.toml`，也可在控制台粘贴 `cloudflare/worker.mjs`：
+
+| 名称 | 内容 |
+| --- | --- |
+| GITHUB_REPO | hewis123/binance-copy-monitor |
+| GITHUB_REF | main |
+| GITHUB_TOKEN | 限定此仓库、仅含 Actions 写权限的密钥，使用 Secret 类型 |
+| Cron | */2 * * * * |
+
+只有 Telegram 用户名不能确认私聊目标。需机器人密钥和其可联系的聊天编号，收件人先在机器人会话发送 /start。
+
+## 上线验收
+
+1. 创建目标仓库并上传当前程序，配置两项 Telegram Secrets。
+2. 手动运行工作流，勾选测试消息，确认 Telegram 收到明确标注的“监控通知测试”。
+3. 再运行一次普通监控，确认币安读取成功并生成 monitor-state 分支。
+4. 部署 Cloudflare Worker 并设置定时触发，确认连续两轮自动运行成功。
+5. 后续真实新增成交出现后，核对消息与币安记录。未出现新成交前，不声称已实测真实交易推送。
+
+两分钟是检查间隔；币安更新、云端排队和通知发送都会增加延迟，不能保证即时送达。Cron 初次配置可能需要一段时间生效。
+
+## 已完成的本地验证
+
+- Python：32 项测试通过；本机 Python 3.9.6，工作流配置 Python 3.12，云端环境待验收。
+- Worker：4 项测试通过，包括当前 GitHub API 的 200 与旧版 204 成功响应。
+- 状态恢复：首次部署、恢复成功、查询故障、下载故障四种模拟通过。
+- 尚未实测当前币安接口、Telegram 送达和云端定时运行。本机联网受限，不能代替云端验收。
+- 测试与状态恢复验证均使用模拟数据，没有发送真实交易消息。
+
+本地测试：
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests
+node --test cloudflare/worker.test.mjs
 ```
 
-- **添加**：在数组末尾逗号分隔地追加一项。项目 ID 必须放在英文双引号中，新项目首次成功读取只建立基准。
-- **暂停**：把该项的 `"enabled": true` 改成 `"enabled": false`。
-- **恢复**：把 `false` 改回 `true`。程序继续使用原项目 ID 的历史状态和去重记录。
-- **修改昵称**：只改 `nickname`。昵称是 Telegram 显示名称，项目 ID 与状态文件不变。
-- **删除**：从数组删除整项。工作流仍保留该项目的历史状态文件；以后用相同项目 ID 重新添加时可继续原状态。
+只验证真实接口且不发送通知：
 
-`enabled` 必须使用不带引号的小写 `true` 或 `false`；项目 ID 不得重复。配置格式、字段类型或重复 ID 有误时，程序会停止并标记工作流失败，不会产生交易提醒。配置文件不得放 Token、密码或其他敏感信息。
+```sh
+PYTHONPATH=src python3 -m yingcapital_monitor --check-api
+```
 
-识别规则：
+## 来源与修改
 
-- BUY + LONG：开多
-- SELL + SHORT：开空
-- SELL + LONG：平多
-- BUY + SHORT：平空
+来源：RRWWZZ/yingcapital-position-monitor
+固定版本：21cf396aa95cc4965114f9725c107c859843aac8
+修改：仅保留指定交易员、北京时间、独立测试通知、恢复故障时停止、补齐 Cloudflare 触发器。
 
-`positionSide=BOTH` 表示单向持仓模式。公开操作记录没有 `reduceOnly`、`OPEN/CLOSE` 或成交前后仓位字段；`totalPnl` 也不能可靠区分开仓和平仓。为与币安网页一致，BUY 显示“做多（开平待确认）”，SELL 显示“做空（开平待确认）”，绝不把做多/做空猜成开仓。
+去重状态保存于 monitor-state 分支。通知成功与状态提交之间出现崩溃等极端故障，仍可能重发；停机超过公开历史窗口或短期成交超过接口单页容量，也可能漏报。
 
-程序没有下单、撤单、账户或资金接口，不需要币安 API Key，不调用 OpenAI API、ChatGPT、Codex 或任何付费模型。
-
-## 独立状态与通知保证
-
-当前八位交易员分别使用以下状态文件：
-
-    .runtime/5075281354358777856.json
-    .runtime/5296057151807357697.json
-    .runtime/5247756265911980544.json
-    .runtime/4532994172262753536.json
-    .runtime/5271501457743196416.json
-    .runtime/5307033607493882624.json
-    .runtime/5293752834070546944.json
-    .runtime/5279472349303626752.json
-
-每份文件分别保存基准、最新操作时间、最新操作指纹、币安接口游标、去重指纹和待发送事件，互不覆盖。
-
-1. 缺少某位交易员的状态文件时，第一次成功读取只建立该交易员的基准，不通知历史记录。
-2. 升级前熬鹰资本的 state.json 会迁移到其项目 ID 文件，保留原基准和去重信息。
-3. 新事件先写入对应状态文件再发送；Telegram 临时失败时只重试该交易员的待发事件。
-4. 一个接口失败不会阻止其他交易员继续检查，但工作流最终会标记失败以便发现问题。
-5. positionShow 不控制操作记录监控。仓位隐藏时，只要独立操作记录接口有效，仍正常处理。
-6. data=null、HTTP 错误或格式异常时保留该交易员原状态，不产生虚假提醒。
-7. 暂停或从名单删除只停止检查，不删除 `monitor-state` 分支中的历史状态。
-
-Telegram 通知包含交易员昵称、交易对、开多/开空/平多/平空；单向持仓则显示币安网页的“做多/做空”方向并注明开平仓未公开。通知还包含成交价格、成交数量、名义价值、操作时间、订单类型和项目 ID。
-
-“操作时间”使用币安同一条操作记录的 `orderUpdateTime`（成交/最新操作时间），与网页显示一致；仅当该字段缺失或无效时才回退到 `orderTime`（原始下单时间）。时间戳按 UTC 解析后通过 IANA `America/New_York` 时区转换，自动处理夏令时。
-
-## 已验证接口
-
-八个项目均通过以下币安网页公开只读接口验证：
-
-    POST /bapi/futures/v1/friendly/future/copy-trade/lead-portfolio/order-history
-
-2026-11-15 至 2026-11-16 实测：
-
-- 熬鹰资本：接口有效；positionShow=false 不影响操作记录。
-- 请填写昵称：SIGNAL 项目，接口有效，读取到真实 UNITREE、SAMSUNG、SPCX 操作。
-- 万箭穿心BTC：SIGNAL 项目，接口有效，读取到真实 BTCUSDT 操作。
-- Sky株式会社：PUBLIC 项目，positionShow=false，但接口有效，读取到真实 TSLA、BTC、NVDA 操作。
-- 发烧好了呢：SIGNAL 项目，接口有效，读取到真实 SOXS、AMD、MUU、MU 操作。
-- 勤劳的小蜜蜂_：PUBLIC 项目，接口有效，读取到真实 ZECUSDT 操作。
-- Luke2019：SIGNAL 项目，接口有效，读取到真实 HYPE、ETH、AAVE 操作；使用 `BOTH` 单向持仓模式。
-- 先及格：SIGNAL 项目，positionShow=false，但操作记录接口有效，读取到真实 ZECUSDT 操作。
-
-只验证接口而不发消息：
-
-    PYTHONPATH=src python -m yingcapital_monitor --check-api
-
-运行测试：
-
-    python -m unittest discover -s tests -v
-
-## GitHub Actions
-
-只保留 `.github/workflows/monitor.yml` 一个工作流，由现有 Cloudflare Worker Cron Trigger 每 2 分钟通过 `workflow_dispatch` 触发；工作流仍可手动运行。
-
-八位交易员共用现有 TELEGRAM_BOT_TOKEN 和 TELEGRAM_CHAT_ID 两个 Repository Secrets，无需新增密钥或机器人。状态保存在独立 monitor-state 分支。
-
-公开仓库使用标准 ubuntu-slim GitHub-hosted runner。Cloudflare 只负责触发同一个 GitHub Actions 工作流；监控程序仍通过独立去重状态补抓最新记录窗口内的交易。
-
-程序按顺序对每位启用交易员调用项目详情和操作记录两个公开接口。接口对 429 和临时 5xx 错误有自动退避重试；工作流超时为 5 分钟。交易时间使用同一操作行的 `orderUpdateTime`，按 `America/New_York` 转换并自动处理夏令时。
-
-本项目不会启用收费服务，也不会进行任何真实交易。

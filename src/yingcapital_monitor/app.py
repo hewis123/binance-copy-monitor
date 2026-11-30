@@ -4,7 +4,6 @@ import argparse
 import logging
 import sys
 from datetime import datetime, timezone
-from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .binance import BinanceClient, BinanceError, OperationDataUnavailable
@@ -248,24 +247,16 @@ def check_apis(settings_list: tuple[Settings, ...]) -> int:
 
 
 def send_test(settings: Settings) -> int:
-    now_milliseconds = int(datetime.now(timezone.utc).timestamp() * 1000)
-    event = TradeEvent(
-        order_fingerprint="telegram-connectivity-test",
-        action="OPEN_LONG",
-        symbol="TESTUSDT",
-        base_asset="TEST",
-        quote_asset="USDT",
-        side="BUY",
-        position_side="LONG",
-        order_type="MARKET",
-        executed_qty=Decimal("1"),
-        avg_price=Decimal("100"),
-        total_pnl=Decimal("0"),
-        order_time=now_milliseconds,
-        order_update_time=now_milliseconds,
-    )
     try:
-        TelegramNotifier(settings).send_telegram(event)
+        TelegramNotifier(settings).send_text(
+            "FERS｜监控通知测试\n"
+            "这是一条部署测试消息，不代表交易员发生了交易。\n"
+            f"监控对象：{settings.trader_name}\n"
+            f"项目 ID：{settings.portfolio_id}\n"
+            f"时间：{_now(settings.timezone)}\n"
+            "收到本消息仅说明 Telegram 通知已连通；"
+            "币安数据读取与定时触发需另行验收。"
+        )
         LOGGER.info("Telegram 连通性测试通知已发送")
         return 0
     except Exception:
@@ -311,3 +302,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

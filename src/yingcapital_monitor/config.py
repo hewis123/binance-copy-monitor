@@ -22,7 +22,7 @@ class Settings:
     def all_from_env(
         cls, *, require_notifications: bool = True
     ) -> tuple["Settings", ...]:
-        timezone = os.getenv("MONITOR_TIMEZONE", "America/New_York").strip()
+        timezone = os.getenv("MONITOR_TIMEZONE", "Asia/Shanghai").strip()
         state_dir = Path(os.getenv("MONITOR_STATE_DIR", ".runtime"))
         config_path = Path(
             os.getenv(
@@ -110,3 +110,4 @@ class Settings:
                 missing.append(name)
         if missing:
             raise ValueError("缺少通知配置：" + ", ".join(missing))
+

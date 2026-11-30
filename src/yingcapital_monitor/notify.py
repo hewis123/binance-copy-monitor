@@ -58,6 +58,9 @@ class TelegramNotifier:
         self.timeout = timeout
 
     def send_telegram(self, event: TradeEvent) -> None:
+        self.send_text(render_event(event, self.settings))
+
+    def send_text(self, text: str) -> None:
         url = (
             "https://api.telegram.org/bot"
             f"{self.settings.telegram_bot_token}/sendMessage"
@@ -65,7 +68,7 @@ class TelegramNotifier:
         encoded = urllib.parse.urlencode(
             {
                 "chat_id": self.settings.telegram_chat_id,
-                "text": render_event(event, self.settings),
+                "text": text,
                 "disable_web_page_preview": "true",
             }
         ).encode("utf-8")
@@ -77,3 +80,4 @@ class TelegramNotifier:
                 result.get("description") if isinstance(result, dict) else "响应无效"
             )
             raise RuntimeError(f"Telegram 发送失败：{description}")
+

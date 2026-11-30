@@ -1,0 +1,13 @@
+name = "fers-binance-copy-trigger"
+main = "worker.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = false
+
+[triggers]
+crons = ["*/2 * * * *"]
+
+[vars]
+GITHUB_REPO = "hewis123/binance-copy-monitor"
+GITHUB_REF = "main"
+
+# GITHUB_TOKEN 只通过 Cloudflare Secret 配置。
