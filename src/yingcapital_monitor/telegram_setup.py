@@ -115,7 +115,15 @@ def main() -> int:
             raise SetupError("机器人用户名无效")
         print(f"机器人验证成功：@{bot_username}")
         # 不设置 offset 或 allowed_updates，不确认消费消息，不更改 Webhook。
-        chat_id = resolve_private_chat(telegram_call(token, "getUpdates"), expected, binding_code_sha256=binding_hash)
+        webhook = telegram_call(token, "getWebhookInfo")
+        if isinstance(webhook, dict) and webhook.get("url"):
+            raise SetupError("机器人已有 Webhook 接收消息；不改变原设置，需手动填写聊天编号")
+        updates = telegram_call(token, "getUpdates")
+        message_rows = [item.get("message") or item.get("edited_message") for item in updates if isinstance(item, dict)] if isinstance(updates, list) else []
+        private_rows = [item for item in message_rows if isinstance(item, dict) and isinstance(item.get("chat"), dict) and item["chat"].get("type") == "private"]
+        binding_rows = [item for item in private_rows if hashlib.sha256(str(item.get("text", "")).strip().removeprefix("/start ").encode()).hexdigest() == binding_hash] if binding_hash else []
+        print("消息检查：" + json.dumps({"updates": len(updates) if isinstance(updates, list) else 0, "private_messages": len(private_rows), "binding_messages": len(binding_rows)}, separators=(",", ":")))
+        chat_id = resolve_private_chat(updates, expected, binding_code_sha256=binding_hash)
         result = seal_result({"chat_id": chat_id, "username": expected.removeprefix("@"), "bot_username": bot_username}, public_key)
         print(f"TELEGRAM_SETUP_ENCRYPTED={result}")
         print("指定私聊已匹配；聊天编号仅以一次性公钥加密输出")
