@@ -4,6 +4,7 @@ import argparse
 import logging
 import sys
 from datetime import datetime, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .binance import BinanceClient, BinanceError, OperationDataUnavailable
@@ -15,6 +16,19 @@ from .state import PendingNotification, load_state, save_state
 
 LOGGER = logging.getLogger("yingcapital_monitor")
 MAX_SEEN_FINGERPRINTS = 2_000
+MIN_TRADE_VALUE_USDT = Decimal("50000")
+
+
+def _passes_value_filter(event: TradeEvent) -> bool:
+    # 按实际成交名义金额筛选；不使用保证金、杠杆或盈亏，等于门槛也过滤。
+    if (event.quote_asset or "USDT") != "USDT":
+        return False
+    quantity, price = event.executed_qty, event.avg_price
+    if not quantity.is_finite() or not price.is_finite():
+        return False
+    if quantity <= 0 or price <= 0:
+        return False
+    return quantity * price > MIN_TRADE_VALUE_USDT
 
 
 def _now(timezone_name: str) -> str:
@@ -32,6 +46,17 @@ def _deliver_pending(
     notifier: TelegramNotifier,
 ) -> list[str]:
     errors: list[str] = []
+    eligible = [item for item in state.pending if _passes_value_filter(item.event)]
+    filtered_count = len(state.pending) - len(eligible)
+    state.pending = eligible
+    if filtered_count:
+        LOGGER.info(
+            "[%s] 成交价值过滤：已过滤 %d 条；仅推送单条成交价值 > %s USDT，"
+            "未知金额或非 USDT 计价记录也不推送",
+            settings.trader_name,
+            filtered_count,
+            MIN_TRADE_VALUE_USDT,
+        )
     for item in list(state.pending):
         event_id = item.event.event_id
         if not item.delivered["telegram"]:
@@ -73,6 +98,11 @@ def _merge_seen(old: list[str], current: list[str]) -> list[str]:
 
 
 def run_monitor(settings: Settings) -> int:
+    LOGGER.info(
+        "[%s] 推送规则：单条成交数量 × 成交价 > %s USDT（严格大于）",
+        settings.trader_name,
+        MIN_TRADE_VALUE_USDT,
+    )
     state = load_state(settings.state_path, settings.portfolio_id)
     notifier = TelegramNotifier(settings)
     delivery_errors = _deliver_pending(state, settings, notifier)
@@ -178,7 +208,7 @@ def run_monitor(settings: Settings) -> int:
         return 1 if delivery_errors else 0
 
     LOGGER.info(
-        "[%s] 检测到 %d 条新增真实操作记录，准备发送 Telegram",
+        "[%s] 检测到 %d 条新增真实操作记录，按成交价值门槛筛选后发送 Telegram",
         settings.trader_name,
         len(new_orders),
     )
