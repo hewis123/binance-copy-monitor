@@ -244,7 +244,8 @@ class MonitorTests(unittest.TestCase):
                         "side": side,
                         "positionSide": position_side,
                         "totalPnl": total_pnl,
-                        "executedQty": index,
+                        # 本测试验证多交易员隔离，成交金额统一高于通知门槛。
+                        "executedQty": index * 1000,
                         "avgPrice": float(old["avgPrice"]) + index,
                         "orderTime": int(old["orderTime"]) + 600_000,
                         "orderUpdateTime": max(
