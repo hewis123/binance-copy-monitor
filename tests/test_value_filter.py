@@ -32,9 +32,9 @@ class ValueFilterTests(unittest.TestCase):
         return BinanceOperationsSnapshot({"nickname": "熬鹰资本", "positionShow": False}, rows, len(rows), None)
 
     def test_strict_threshold_preserves_dedup_for_filtered_trades(self) -> None:
-        rows = [row("0.49999999", "100000", 1),
-                row("0.5", "100000", 2, side="SELL"),
-                row("0.50000001", "100000", 3, side="SELL")]
+        rows = [row("0.08999999", "100000", 1),
+                row("0.09", "100000", 2, side="SELL"),
+                row("0.09000001", "100000", 3, side="SELL")]
         with tempfile.TemporaryDirectory() as directory:
             settings = self.settings(directory)
             save_state(settings.state_path, MonitorState(settings.portfolio_id, initialized=True))
@@ -42,7 +42,7 @@ class ValueFilterTests(unittest.TestCase):
                  patch("yingcapital_monitor.app.TelegramNotifier.send_telegram") as send:
                 self.assertEqual(run_monitor(settings), 0)
                 self.assertEqual(send.call_count, 1)
-                self.assertEqual(send.call_args.args[0].executed_qty, Decimal("0.50000001"))
+                self.assertEqual(send.call_args.args[0].executed_qty, Decimal("0.09000001"))
                 self.assertEqual(send.call_args.args[0].action, "CLOSE_LONG")
                 state = load_state(settings.state_path, settings.portfolio_id)
                 self.assertEqual(len(state.seen_order_fingerprints), 3)
@@ -52,7 +52,7 @@ class ValueFilterTests(unittest.TestCase):
 
     def test_old_small_pending_is_dropped_and_large_pending_still_retries(self) -> None:
         small, large = [order.to_event() for order in parse_orders([
-            row("1", "100", 1), row("1", "50001", 2)])]
+            row("1", "100", 1), row("1", "9001", 2)])]
         with tempfile.TemporaryDirectory() as directory:
             settings = self.settings(directory)
             save_state(settings.state_path, MonitorState(
@@ -69,13 +69,13 @@ class ValueFilterTests(unittest.TestCase):
 
     def test_pepe_uses_contract_quantity_without_extra_multiplier(self) -> None:
         small, large = [order.to_event() for order in parse_orders([
-            row("13500000", "0.0037", 1, symbol="1000PEPEUSDT"),
-            row("13520000", "0.0037", 2, symbol="1000PEPEUSDT")])]
+            row("2432000", "0.0037", 1, symbol="1000PEPEUSDT"),
+            row("2433000", "0.0037", 2, symbol="1000PEPEUSDT")])]
         self.assertFalse(_passes_value_filter(small))
         self.assertTrue(_passes_value_filter(large))
 
     def test_unknown_or_invalid_value_is_not_sent(self) -> None:
-        event = parse_orders([row("1", "50001", 1)])[0].to_event()
+        event = parse_orders([row("1", "9001", 1)])[0].to_event()
         for changes in ({"avg_price": Decimal("NaN")}, {"avg_price": Decimal("Infinity")},
                         {"executed_qty": Decimal("-1")}, {"avg_price": Decimal("0")},
                         {"quote_asset": "BTC"}):
