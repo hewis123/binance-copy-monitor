@@ -16,7 +16,7 @@ from .state import PendingNotification, load_state, save_state
 
 LOGGER = logging.getLogger("yingcapital_monitor")
 MAX_SEEN_FINGERPRINTS = 2_000
-MIN_TRADE_VALUE_USDT = Decimal("50000")
+MIN_TRADE_VALUE_USDT = Decimal("9000")
 
 
 def _passes_value_filter(event: TradeEvent) -> bool:
